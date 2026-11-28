@@ -374,7 +374,9 @@ class ReviewView(discord.ui.View):
                 )
                 return
 
-            if accepted:
+            # Admin applications are approval-only: never auto-assign the
+            # server's privileged Admin role. The server Owner assigns it manually.
+            if accepted and kind != "Admin":
 
                 role_id = settings["roles"].get(kind, 0)
 
@@ -504,6 +506,8 @@ class ReviewView(discord.ui.View):
                         f"Your {kind} application for "
                         f"the {settings['name']} has been "
                         f"{final_status.lower()}."
+                        + (" The server Owner will review and assign the Admin role manually if appropriate."
+                           if accepted and kind == "Admin" else "")
                     ),
                     color=embed.color
                 )
@@ -520,7 +524,8 @@ class ReviewView(discord.ui.View):
                     " Applicant notified."
                     if dm_sent else
                     " Applicant DM unavailable."
-                ),
+                )
+                + (" The Owner must assign the Admin role manually." if accepted and kind == "Admin" else ""),
                 ephemeral=True
             )
 
