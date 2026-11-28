@@ -70,13 +70,9 @@ QUESTIONS = {
     "Admin": [
         "Tên Discord và User ID của bạn?",
         "Bạn bao nhiêu tuổi?",
-        "Bạn đã có kinh nghiệm quản lý Discord server chưa?",
-        "Tại sao bạn muốn trở thành Admin?",
-        "Bạn có thể hoạt động bao nhiêu giờ mỗi ngày?",
-        "Nếu có thành viên vi phạm nội quy, bạn sẽ xử lý thế nào?",
-        "Nếu xảy ra tranh cãi giữa hai thành viên, bạn sẽ giải quyết ra sao?",
-        "Bạn có sẵn sàng làm việc nhóm với Staff không?",
-        "Bạn có cam kết không lạm dụng quyền Admin không?"
+        "Kinh nghiệm quản lý Discord server?",
+        "Vì sao bạn muốn trở thành Admin?",
+        "Thời gian hoạt động và cách xử lý vi phạm?"
     ]
 }
 
@@ -103,9 +99,7 @@ class ApplicationModal(discord.ui.Modal):
                 style=discord.TextStyle.paragraph,
                 placeholder="Enter your answer...",
                 max_length=600,
-                required=not (
-                    kind == "Developer" and index == 4
-                )
+                required=not (kind == "Developer" and index == 4)
             )
 
             self.answers.append(field)
@@ -633,7 +627,7 @@ class Applications(commands.Cog):
             return await interaction.response.send_message("This server is not configured.", ephemeral=True)
 
         if "Admin" in settings["application_kinds"]:
-            title = "Đơn Ứng Tuyển Admin"
+            title = "🇻🇳 Đơn Ứng Tuyển Admin"
             description = (
                 "**Chào mừng bạn đến với đơn ứng tuyển Admin!**\n\n"
                 "Chúng tôi đang tìm kiếm thành viên có trách nhiệm, thân thiện và nhiệt tình. "
