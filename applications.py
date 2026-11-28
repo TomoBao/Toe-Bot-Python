@@ -383,18 +383,16 @@ class ReviewView(discord.ui.View):
 
                 role = interaction.guild.get_role(role_id)
 
+                # Moderator permissions are intentionally allowed for the
+                # configured Moderator role. Keep high-impact server
+                # administration permissions blocked.
                 dangerous_permissions = [
                     "administrator",
                     "manage_guild",
                     "manage_roles",
                     "manage_channels",
                     "manage_webhooks",
-                    "manage_messages",
-                    "kick_members",
-                    "ban_members",
-                    "moderate_members",
-                    "mention_everyone",
-                    "manage_threads"
+                    "mention_everyone"
                 ]
 
                 if (
