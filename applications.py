@@ -35,15 +35,16 @@ review_lock = asyncio.Lock()
 submit_lock = asyncio.Lock()
 
 
+def server_settings(guild_id):
+    return config.get_server(guild_id)
+
+
 def is_staff(member):
-    return (
-        isinstance(member, discord.Member)
-        and (
-            member.guild_permissions.administrator
-            or config.STAFF_ROLE_ID
-            in [role.id for role in member.roles]
-        )
-    )
+    settings = server_settings(member.guild.id) if isinstance(member, discord.Member) else None
+    return bool(settings and isinstance(member, discord.Member) and (
+        member.guild_permissions.administrator
+        or settings["staff_role_id"] in [role.id for role in member.roles]
+    ))
 
 
 # ==========================================
@@ -65,6 +66,17 @@ QUESTIONS = {
         "What operating system do you use?",
         "Can you provide detailed bug reports?",
         "Do you agree to the testing rules?"
+    ],
+    "Admin": [
+        "Tên Discord và User ID của bạn?",
+        "Bạn bao nhiêu tuổi?",
+        "Bạn đã có kinh nghiệm quản lý Discord server chưa?",
+        "Tại sao bạn muốn trở thành Admin?",
+        "Bạn có thể hoạt động bao nhiêu giờ mỗi ngày?",
+        "Nếu có thành viên vi phạm nội quy, bạn sẽ xử lý thế nào?",
+        "Nếu xảy ra tranh cãi giữa hai thành viên, bạn sẽ giải quyết ra sao?",
+        "Bạn có sẵn sàng làm việc nhóm với Staff không?",
+        "Bạn có cam kết không lạm dụng quyền Admin không?"
     ]
 }
 
@@ -101,11 +113,9 @@ class ApplicationModal(discord.ui.Modal):
 
     async def on_submit(self, interaction):
 
-        if interaction.guild_id != config.GUILD_ID:
-            await interaction.response.send_message(
-                "Invalid server.",
-                ephemeral=True
-            )
+        settings = server_settings(interaction.guild_id)
+        if not settings or self.kind not in settings["application_kinds"]:
+            await interaction.response.send_message("This application is not available in this server.", ephemeral=True)
             return
 
         await interaction.response.defer(
@@ -137,9 +147,7 @@ class ApplicationModal(discord.ui.Modal):
                 )
                 return
 
-            channel = interaction.guild.get_channel(
-                config.APPLICATION_LOG_CHANNEL_ID
-            )
+            channel = interaction.guild.get_channel(settings["log_channel_id"])
 
             if (
                 not isinstance(channel, discord.TextChannel)
@@ -263,11 +271,8 @@ class ApplicationView(discord.ui.View):
         super().__init__(timeout=None)
 
     async def interaction_check(self, interaction):
-        if interaction.guild_id != config.GUILD_ID:
-            await interaction.response.send_message(
-                "Invalid server.",
-                ephemeral=True
-            )
+        if not server_settings(interaction.guild_id):
+            await interaction.response.send_message("This server is not configured.", ephemeral=True)
             return False
 
         return True
@@ -295,6 +300,14 @@ class ApplicationView(discord.ui.View):
             ApplicationModal("Alpha Tester")
         )
 
+    @discord.ui.button(label="Ứng tuyển Admin", emoji="🇻🇳", style=discord.ButtonStyle.secondary, custom_id="toe:apply:admin")
+    async def admin(self, interaction, button):
+        settings = server_settings(interaction.guild_id)
+        if not settings or "Admin" not in settings["application_kinds"]:
+            await interaction.response.send_message("Đơn Admin chỉ mở tại server được cấu hình.", ephemeral=True)
+            return
+        await interaction.response.send_modal(ApplicationModal("Admin"))
+
 
 # ==========================================
 # STAFF REVIEW SYSTEM
@@ -307,10 +320,10 @@ class ReviewView(discord.ui.View):
 
     async def review(self, interaction, accepted):
 
+        settings = server_settings(interaction.guild_id)
         if (
-            interaction.guild_id != config.GUILD_ID
-            or interaction.channel_id
-            != config.APPLICATION_LOG_CHANNEL_ID
+            not settings
+            or interaction.channel_id != settings["log_channel_id"]
             or not is_staff(interaction.user)
         ):
             await interaction.response.send_message(
@@ -383,11 +396,7 @@ class ReviewView(discord.ui.View):
 
             if accepted:
 
-                role_id = (
-                    config.DEVELOPER_ROLE_ID
-                    if kind == "Developer"
-                    else config.ALPHA_TESTER_ROLE_ID
-                )
+                role_id = settings["roles"].get(kind, 0)
 
                 role = interaction.guild.get_role(role_id)
 
@@ -409,7 +418,7 @@ class ReviewView(discord.ui.View):
                     role is None
                     or role.managed
                     or role.is_default()
-                    or role.id == config.STAFF_ROLE_ID
+                    or role.id == settings["staff_role_id"]
                     or not role.is_assignable()
                     or any(
                         getattr(role.permissions, permission)
@@ -513,7 +522,7 @@ class ReviewView(discord.ui.View):
                     title=f"Application {final_status}",
                     description=(
                         f"Your {kind} application for "
-                        f"the TomoBao Server has been "
+                        f"the {settings['name']} has been "
                         f"{final_status.lower()}."
                     ),
                     color=embed.color
@@ -574,7 +583,8 @@ class Applications(commands.Cog):
         interaction: discord.Interaction
     ):
 
-        same_guild = interaction.guild_id == config.GUILD_ID
+        settings = server_settings(interaction.guild_id)
+        same_guild = settings is not None
         is_admin = (
             isinstance(interaction.user, discord.Member)
             and interaction.user.guild_permissions.administrator
@@ -619,9 +629,21 @@ class Applications(commands.Cog):
             )
             return
 
-        embed = discord.Embed(
-            title="TomoBao Applications",
-            description=(
+        if not same_guild:
+            return await interaction.response.send_message("This server is not configured.", ephemeral=True)
+
+        if "Admin" in settings["application_kinds"]:
+            title = "Đơn Ứng Tuyển Admin"
+            description = (
+                "**Chào mừng bạn đến với đơn ứng tuyển Admin!**\n\n"
+                "Chúng tôi đang tìm kiếm thành viên có trách nhiệm, thân thiện và nhiệt tình. "
+                "Nhấn nút bên dưới và trả lời các câu hỏi.\n\n"
+                "**Lưu ý:** Trả lời trung thực. Không spam đơn hoặc lạm dụng quyền hạn. "
+                "Quyết định tuyển chọn thuộc về Owner và Staff Team."
+            )
+        else:
+            title = "TomoBao Applications"
+            description = (
                 "**Want to help develop TomoBao projects?**\n\n"
                 "We are looking for developers! Press the "
                 "button below and answer a few questions "
@@ -637,18 +659,15 @@ class Applications(commands.Cog):
                 "Your answers are shared with authorized "
                 "reviewers. Do not include personal details, "
                 "passwords, or tokens."
-            ),
-            color=config.EMBED_COLOR
-        )
+            )
+        embed = discord.Embed(title=title, description=description, color=config.EMBED_COLOR)
 
         if interaction.guild.icon:
             embed.set_thumbnail(
                 url=interaction.guild.icon.url
             )
 
-        embed.set_footer(
-            text="TomoBao • Application System"
-        )
+        embed.set_footer(text=f"{settings['name']} • Application System")
 
         await interaction.response.defer(ephemeral=True)
 
