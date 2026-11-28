@@ -260,48 +260,34 @@ class ApplicationModal(discord.ui.Modal):
 # ==========================================
 
 class ApplicationView(discord.ui.View):
-
-    def __init__(self):
+    """Each panel displays only application types enabled for its server."""
+    def __init__(self, application_kinds=None):
         super().__init__(timeout=None)
+        kinds = application_kinds or ("Developer", "Alpha Tester", "Admin")
+        definitions = {
+            "Developer": ("Apply to be a developer", None, discord.ButtonStyle.success, "toe:apply:developer"),
+            "Alpha Tester": ("Apply to be an alpha tester", "🧪", discord.ButtonStyle.primary, "toe:apply:alpha"),
+            "Admin": ("Ứng tuyển Admin", "🇻🇳", discord.ButtonStyle.secondary, "toe:apply:admin"),
+        }
+        for kind in kinds:
+            if kind not in definitions:
+                continue
+            label, emoji, style, custom_id = definitions[kind]
+            button = discord.ui.Button(label=label, emoji=emoji, style=style, custom_id=custom_id)
+            async def callback(interaction: discord.Interaction, selected_kind=kind):
+                settings = server_settings(interaction.guild_id)
+                if not settings or selected_kind not in settings["application_kinds"]:
+                    await interaction.response.send_message("This application is not available in this server.", ephemeral=True)
+                    return
+                await interaction.response.send_modal(ApplicationModal(selected_kind))
+            button.callback = callback
+            self.add_item(button)
 
     async def interaction_check(self, interaction):
         if not server_settings(interaction.guild_id):
             await interaction.response.send_message("This server is not configured.", ephemeral=True)
             return False
-
         return True
-
-    @discord.ui.button(
-        label="Apply to be a developer",
-        style=discord.ButtonStyle.success,
-        custom_id="toe:apply:developer"
-    )
-    async def developer(self, interaction, button):
-
-        await interaction.response.send_modal(
-            ApplicationModal("Developer")
-        )
-
-    @discord.ui.button(
-        label="Apply to be an alpha tester",
-        emoji="🧪",
-        style=discord.ButtonStyle.primary,
-        custom_id="toe:apply:alpha"
-    )
-    async def alpha(self, interaction, button):
-
-        await interaction.response.send_modal(
-            ApplicationModal("Alpha Tester")
-        )
-
-    @discord.ui.button(label="Ứng tuyển Admin", emoji="🇻🇳", style=discord.ButtonStyle.secondary, custom_id="toe:apply:admin")
-    async def admin(self, interaction, button):
-        settings = server_settings(interaction.guild_id)
-        if not settings or "Admin" not in settings["application_kinds"]:
-            await interaction.response.send_message("Đơn Admin chỉ mở tại server được cấu hình.", ephemeral=True)
-            return
-        await interaction.response.send_modal(ApplicationModal("Admin"))
-
 
 # ==========================================
 # STAFF REVIEW SYSTEM
@@ -661,7 +647,7 @@ class Applications(commands.Cog):
                 url=interaction.guild.icon.url
             )
 
-        embed.set_footer(text=f"{settings['name']} • Application System")
+        embed.set_footer(text="Toe Bot • Application System")
 
         await interaction.response.defer(ephemeral=True)
 
@@ -675,7 +661,7 @@ class Applications(commands.Cog):
 
             await interaction.channel.send(
                 embed=embed,
-                view=ApplicationView()
+                view=ApplicationView(settings["application_kinds"])
             )
         except discord.Forbidden:
             logger.warning(
