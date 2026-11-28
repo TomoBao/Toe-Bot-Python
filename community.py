@@ -12,16 +12,17 @@ logger = logging.getLogger("toe_bot.community")
 
 
 def in_server(interaction: discord.Interaction) -> bool:
-    return interaction.guild_id == config.GUILD_ID and interaction.guild is not None
+    return config.get_server(interaction.guild_id) is not None and interaction.guild is not None
 
 
 def is_manager(interaction: discord.Interaction) -> bool:
-    return (
-        interaction.user.id == config.OWNER_ID and config.OWNER_ID != 0
-    ) or (
-        isinstance(interaction.user, discord.Member)
-        and interaction.user.guild_permissions.manage_guild
-    )
+    settings = config.get_server(interaction.guild_id)
+    return bool(settings and (
+        (interaction.user.id == config.OWNER_ID and config.OWNER_ID != 0)
+        or (isinstance(interaction.user, discord.Member)
+            and (interaction.user.guild_permissions.manage_guild
+                 or settings["staff_role_id"] in [role.id for role in interaction.user.roles]))
+    ))
 
 
 class Community(commands.Cog):
