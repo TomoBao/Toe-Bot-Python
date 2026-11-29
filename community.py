@@ -88,7 +88,17 @@ class Community(commands.Cog):
             description=f"Kênh: {channel.mention}\nKênh này dùng để phát hiện bot spam và raid. Admin gửi tin nhắn thử sẽ nhận DM mẫu và log mẫu, không bị xử phạt.",
             color=config.EMBED_COLOR,
         )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        try:
+            await channel.send(embed=embed)
+        except discord.HTTPException:
+            return await interaction.response.send_message(
+                "Không thể gửi thông báo vào kênh Honeypot. Kiểm tra quyền Send Messages và Embed Links.",
+                ephemeral=True,
+            )
+        await interaction.response.send_message(
+            f"✅ Đã bật Honeypot tại {channel.mention} và đăng thông báo trong kênh.",
+            ephemeral=True,
+        )
 
     @app_commands.command(name="setup-member", description="Create the Vietnamese member verification panel.")
     @app_commands.guild_only()
