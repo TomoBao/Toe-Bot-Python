@@ -65,6 +65,48 @@ bot = ToeBot(command_prefix="!", intents=intents, allowed_mentions=discord.Allow
 
 
 @bot.event
+async def on_message(message: discord.Message):
+    """Privately warn non-staff members who post in the configured honeypot channel."""
+    if message.guild is None or message.author.bot:
+        return
+    if message.guild.id != config.FRIEND_GUILD_ID:
+        return
+    if not config.FRIEND_HONEYPOT_CHANNEL_ID or message.channel.id != config.FRIEND_HONEYPOT_CHANNEL_ID:
+        return
+
+    staff_role_id = config.FRIEND_ADMIN_ROLE_ID
+    if isinstance(message.author, discord.Member):
+        if message.author.guild_permissions.administrator or any(
+            role.id == staff_role_id for role in message.author.roles
+        ):
+            return
+
+    try:
+        await message.author.send(
+            f"⚠️ You posted in #{message.channel.name} in **{message.guild.name}**. "
+            "That channel is reserved for honeypot/security checks. Please do not post there; "
+            "use the regular community channels instead. If you think this was a mistake, contact a moderator."
+        )
+        logger.info("Sent honeypot warning DM to user %s in guild %s", message.author.id, message.guild.id)
+    except discord.Forbidden:
+        logger.info("Could not DM honeypot warning to user %s (DMs closed)", message.author.id)
+    except discord.HTTPException:
+        logger.exception("Failed to send honeypot warning DM")
+
+    log_channel_id = config.FRIEND_APPLICATION_LOG_CHANNEL_ID
+    log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
+    if isinstance(log_channel, discord.TextChannel):
+        try:
+            await log_channel.send(
+                f"⚠️ Honeypot notice: {message.author.mention} posted in {message.channel.mention}. "
+                "A private warning was attempted.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.HTTPException:
+            logger.exception("Could not post honeypot notice to staff log")
+
+
+@bot.event
 async def on_ready():
     logger.info("Toe Bot online as %s in %d configured server(s)", bot.user, len(config.SERVERS))
     await bot.change_presence(activity=discord.Game(name="TomoBao communities"))
