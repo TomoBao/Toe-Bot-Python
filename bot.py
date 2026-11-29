@@ -61,49 +61,71 @@ class ToeBot(commands.Bot):
 
 
 intents = discord.Intents.default()
+intents.message_content = True
+intents.members = True
 bot = ToeBot(command_prefix="!", intents=intents, allowed_mentions=discord.AllowedMentions.none())
 
 
 @bot.event
 async def on_message(message: discord.Message):
-    """Privately warn non-staff members who post in the configured honeypot channel."""
+    """Kick non-staff users who post in the configured honeypot channel, then DM them."""
     if message.guild is None or message.author.bot:
         return
     if message.guild.id != config.FRIEND_GUILD_ID:
         return
     if not config.FRIEND_HONEYPOT_CHANNEL_ID or message.channel.id != config.FRIEND_HONEYPOT_CHANNEL_ID:
         return
+    if not isinstance(message.author, discord.Member):
+        return
 
-    staff_role_id = config.FRIEND_ADMIN_ROLE_ID
-    if isinstance(message.author, discord.Member):
-        if message.author.guild_permissions.administrator or any(
-            role.id == staff_role_id for role in message.author.roles
-        ):
-            return
+    # Exempt the owner, server administrators, Admin (ban tot), and Moderator (quan).
+    exempt_role_ids = {config.FRIEND_ADMIN_ROLE_ID, config.FRIEND_MODERATOR_ROLE_ID}
+    if (
+        (config.OWNER_ID and message.author.id == config.OWNER_ID)
+        or message.author.guild_permissions.administrator
+        or any(role.id in exempt_role_ids for role in message.author.roles if role.id)
+    ):
+        return
 
+    user = message.author
+    username = str(user)
+    reason = "Posted a message in the server honeypot channel."
     try:
-        await message.author.send(
-            f"⚠️ You posted in #{message.channel.name} in **{message.guild.name}**. "
-            "That channel is reserved for honeypot/security checks. Please do not post there; "
-            "use the regular community channels instead. If you think this was a mistake, contact a moderator."
-        )
-        logger.info("Sent honeypot warning DM to user %s in guild %s", message.author.id, message.guild.id)
+        await message.guild.kick(user, reason=reason)
+        logger.warning("Honeypot auto-kicked user %s (%s) from guild %s", username, user.id, message.guild.id)
     except discord.Forbidden:
-        logger.info("Could not DM honeypot warning to user %s (DMs closed)", message.author.id)
+        logger.error("Cannot kick honeypot user %s (%s): check Kick Members permission and role hierarchy", username, user.id)
+        return
     except discord.HTTPException:
-        logger.exception("Failed to send honeypot warning DM")
+        logger.exception("Honeypot kick failed for user %s (%s)", username, user.id)
+        return
+
+    # DM after the kick. The recipient may have DMs disabled.
+    try:
+        await user.send(
+            f"⚠️ **You were removed from {message.guild.name}.**\\n\\n"
+            f"Toe Bot detected your message in **#{message.channel.name}**, a restricted honeypot/security channel.\\n\\n"
+            "If you believe this was a mistake, contact the server moderators. You may rejoin only if staff invite you."
+        )
+        dm_status = "DM sent"
+    except discord.Forbidden:
+        dm_status = "DM could not be delivered (DMs disabled or blocked)"
+        logger.info("Could not DM kicked honeypot user %s (%s)", username, user.id)
+    except discord.HTTPException:
+        dm_status = "DM failed due to a Discord API error"
+        logger.exception("Honeypot warning DM failed for %s (%s)", username, user.id)
 
     log_channel_id = config.FRIEND_APPLICATION_LOG_CHANNEL_ID
     log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
     if isinstance(log_channel, discord.TextChannel):
         try:
             await log_channel.send(
-                f"⚠️ Honeypot notice: {message.author.mention} posted in {message.channel.mention}. "
-                "A private warning was attempted.",
+                f"🛡️ **Honeypot auto-kick**\\nMember: {discord.utils.escape_markdown(username)} (`{user.id}`)\\n"
+                f"Channel: #{discord.utils.escape_markdown(message.channel.name)}\\nAction: Kicked\\nDM: {dm_status}",
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.HTTPException:
-            logger.exception("Could not post honeypot notice to staff log")
+            logger.exception("Could not post honeypot kick log")
 
 
 @bot.event
