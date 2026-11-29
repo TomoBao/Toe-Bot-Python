@@ -25,9 +25,58 @@ def is_manager(interaction: discord.Interaction) -> bool:
     ))
 
 
+class MemberView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Nhận role Member", emoji="✅", style=discord.ButtonStyle.success, custom_id="toe:member:claim")
+    async def claim(self, interaction: discord.Interaction, button: discord.ui.Button):
+        guild = interaction.guild
+        if guild is None or guild.id != config.FRIEND_GUILD_ID or not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message("Không hỗ trợ tại server này.", ephemeral=True)
+        role = guild.get_role(config.FRIEND_MEMBER_ROLE_ID)
+        # Self-service roles must never confer moderation or administrative powers.
+        allowed = {"view_channel", "read_messages", "send_messages", "read_message_history", "embed_links", "attach_files", "add_reactions", "use_external_emojis", "use_external_stickers", "use_application_commands", "connect", "speak", "stream", "use_voice_activation", "change_nickname", "send_messages_in_threads", "create_public_threads", "create_private_threads", "create_instant_invite", "send_voice_messages", "send_polls", "use_soundboard", "use_external_sounds"}
+        if (role is None or role.managed or role.is_default() or not role.is_assignable()
+                or role.id in {config.FRIEND_ADMIN_ROLE_ID, config.FRIEND_MODERATOR_ROLE_ID}
+                or any(enabled and name not in allowed for name, enabled in role.permissions)):
+            return await interaction.response.send_message("Role Member chưa được cấu hình an toàn.", ephemeral=True)
+        for channel in guild.channels:
+            overwrite = channel.overwrites_for(role)
+            if any(value is True and name not in allowed for name, value in overwrite):
+                return await interaction.response.send_message("Role Member có quyền kênh không phù hợp.", ephemeral=True)
+        if role in interaction.user.roles:
+            return await interaction.response.send_message("Bạn đã có role Member!", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await interaction.user.add_roles(role, reason="Self-service member verification")
+        except discord.HTTPException:
+            logger.exception("Member role assignment failed")
+            return await interaction.followup.send("Không thể cấp role. Hãy liên hệ Admin.", ephemeral=True)
+        await interaction.followup.send("✅ Bạn đã nhận role Member!", ephemeral=True)
+
+
 class Community(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+
+    @app_commands.command(name="setup-member", description="Create the Vietnamese member verification panel.")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    async def setup_member(self, interaction: discord.Interaction):
+        if (interaction.guild_id != config.FRIEND_GUILD_ID or not isinstance(interaction.user, discord.Member)
+                or not interaction.user.guild_permissions.administrator):
+            return await interaction.response.send_message("Chỉ Admin của server được cấu hình mới có thể sử dụng.", ephemeral=True)
+        if not config.FRIEND_MEMBER_ROLE_ID or interaction.guild.get_role(config.FRIEND_MEMBER_ROLE_ID) is None:
+            return await interaction.response.send_message("Hãy cấu hình FRIEND_MEMBER_ROLE_ID trước.", ephemeral=True)
+        embed = discord.Embed(title="👋 Xác minh thành viên", description="Chào mừng bạn đến với server! Hãy đọc nội quy và nhấn nút bên dưới để nhận role Member.", color=config.EMBED_COLOR)
+        embed.set_footer(text="Toe Bot • Hệ thống xác minh")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await interaction.channel.send(embed=embed, view=MemberView())
+        except discord.HTTPException:
+            return await interaction.followup.send("Không thể tạo panel. Kiểm tra quyền của bot.", ephemeral=True)
+        await interaction.followup.send("Đã tạo panel nhận role Member!", ephemeral=True)
 
     @app_commands.command(name="help", description="Show Toe Bot's commands.")
     @app_commands.guild_only()
@@ -181,4 +230,5 @@ class Community(commands.Cog):
 
 
 async def setup(bot: commands.Bot):
+    bot.add_view(MemberView())
     await bot.add_cog(Community(bot))
