@@ -24,8 +24,9 @@ TOMOBAO_STAFF_ROLE_ID = env_int("TOMOBAO_STAFF_ROLE_ID")
 
 FRIEND_GUILD_ID = env_int("FRIEND_GUILD_ID")
 FRIEND_APPLICATION_LOG_CHANNEL_ID = env_int("FRIEND_APPLICATION_LOG_CHANNEL_ID")
-FRIEND_ADMIN_ROLE_ID = env_int("FRIEND_ADMIN_ROLE_ID")
-FRIEND_STAFF_ROLE_ID = env_int("FRIEND_STAFF_ROLE_ID")
+FRIEND_MODERATOR_ROLE_ID = env_int("FRIEND_MODERATOR_ROLE_ID", env_int("FRIEND_ADMIN_ROLE_ID"))
+FRIEND_ADMIN_ROLE_ID = env_int("FRIEND_ADMIN_ROLE_ID") if os.getenv("FRIEND_MODERATOR_ROLE_ID") else env_int("FRIEND_STAFF_ROLE_ID")
+FRIEND_MEMBER_ROLE_ID = env_int("FRIEND_MEMBER_ROLE_ID")
 
 SERVERS = {}
 if TOMOBAO_GUILD_ID:
@@ -43,8 +44,8 @@ if FRIEND_GUILD_ID:
     SERVERS[FRIEND_GUILD_ID] = {
         "name": "Friend's Server",
         "log_channel_id": FRIEND_APPLICATION_LOG_CHANNEL_ID,
-        "staff_role_id": FRIEND_STAFF_ROLE_ID,
-        "roles": {"Admin": FRIEND_ADMIN_ROLE_ID},
+        "staff_role_id": FRIEND_ADMIN_ROLE_ID,
+        "roles": {"Admin": FRIEND_MODERATOR_ROLE_ID},
         "application_kinds": ("Admin",),
     }
 
