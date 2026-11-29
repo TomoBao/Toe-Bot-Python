@@ -375,7 +375,7 @@ class ReviewView(discord.ui.View):
                 return
 
             # Assign the configured application role on acceptance.
-            # For the friend's server, configure FRIEND_ADMIN_ROLE_ID as the
+            # For the friend's server, configure FRIEND_MODERATOR_ROLE_ID as the
             # limited 'quản' role, not the privileged 'bạn tốt' Admin role.
             if accepted:
 
@@ -412,6 +412,12 @@ class ReviewView(discord.ui.View):
                         ephemeral=True
                     )
                     return
+
+                if kind != "Admin" or interaction.guild_id != config.FRIEND_GUILD_ID:
+                    dangerous_permissions += ["manage_messages", "kick_members", "ban_members", "moderate_members", "manage_threads"]
+                    if any(getattr(role.permissions, p) for p in dangerous_permissions):
+                        await interaction.followup.send("Unsafe application role permissions.", ephemeral=True)
+                        return
 
                 # Do not assign roles that grant privileged
                 # permissions through channel overrides.
