@@ -60,6 +60,36 @@ class Community(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
+    @app_commands.command(name="setup-honeybot", description="Thiết lập kênh Honeypot chống bot spam và raid.")
+    @app_commands.guild_only()
+    @app_commands.describe(channel="Chọn kênh Honeypot")
+    async def setup_honeybot(self, interaction: discord.Interaction, channel: discord.TextChannel):
+        if interaction.guild_id != config.FRIEND_GUILD_ID or not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message("Lệnh này chỉ dùng trong server đã cấu hình.", ephemeral=True)
+        is_admin = (
+            interaction.user.guild_permissions.administrator
+            or (config.OWNER_ID and interaction.user.id == config.OWNER_ID)
+            or any(role.id == config.FRIEND_ADMIN_ROLE_ID for role in interaction.user.roles)
+        )
+        if not is_admin:
+            return await interaction.response.send_message("Chỉ Admin (bạn tốt) mới được thiết lập Honeypot.", ephemeral=True)
+        if channel.guild.id != interaction.guild_id:
+            return await interaction.response.send_message("Kênh không hợp lệ.", ephemeral=True)
+        me = interaction.guild.me
+        perms = channel.permissions_for(me) if me else None
+        if not perms or not (perms.view_channel and perms.read_message_history):
+            return await interaction.response.send_message("Toe Bot cần quyền xem kênh và đọc lịch sử tin nhắn.", ephemeral=True)
+        with sqlite3.connect(config.DATABASE_PATH) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS honeypot_settings (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL)")
+            db.execute("INSERT OR REPLACE INTO honeypot_settings (guild_id, channel_id) VALUES (?, ?)",
+                       (interaction.guild_id, channel.id))
+        embed = discord.Embed(
+            title="🛡️ Honeypot đã được thiết lập",
+            description=f"Kênh: {channel.mention}\nKênh này dùng để phát hiện bot spam và raid. Admin gửi tin nhắn thử sẽ nhận DM mẫu và log mẫu, không bị xử phạt.",
+            color=config.EMBED_COLOR,
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
     @app_commands.command(name="setup-member", description="Create the Vietnamese member verification panel.")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)
