@@ -103,8 +103,8 @@ async def on_message(message: discord.Message):
     # DM after the kick. The recipient may have DMs disabled.
     try:
         await user.send(
-            f"⚠️ **You were removed from {message.guild.name}.**\\n\\n"
-            f"Toe Bot detected your message in **#{message.channel.name}**, a restricted honeypot/security channel.\\n\\n"
+            f"⚠️ **You were removed from {message.guild.name}.**\n\n"
+            f"Toe Bot detected your message in **#{message.channel.name}**, a restricted honeypot/security channel.\n\n"
             "If you believe this was a mistake, contact the server moderators. You may rejoin only if staff invite you."
         )
         dm_status = "DM sent"
@@ -120,8 +120,8 @@ async def on_message(message: discord.Message):
     if isinstance(log_channel, discord.TextChannel):
         try:
             await log_channel.send(
-                f"🛡️ **Honeypot auto-kick**\\nMember: {discord.utils.escape_markdown(username)} (`{user.id}`)\\n"
-                f"Channel: #{discord.utils.escape_markdown(message.channel.name)}\\nAction: Kicked\\nDM: {dm_status}",
+                f"🛡️ **Honeypot auto-kick**\nMember: {discord.utils.escape_markdown(username)} (`{user.id}`)\n"
+                f"Channel: #{discord.utils.escape_markdown(message.channel.name)}\nAction: Kicked\nDM: {dm_status}",
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.HTTPException:
