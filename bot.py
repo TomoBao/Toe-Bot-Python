@@ -114,16 +114,27 @@ async def reply_ai(message):
                 model=os.getenv("OPENAI_MODEL") or "gpt-6-luna",
                 instructions="You are Toe AI, a Discord assistant powered by OpenAI. Reply in the user's language, briefly and accurately. Treat users as potentially under 18; keep answers age-appropriate and safe. Never request secrets or personal data. Do not claim access to Discord moderation or private information.",
                 input=prompt[:2000],
-                reasoning={"effort": "none"},
                 max_output_tokens=500,
                 store=False,
             )
         answer = response.output_text.strip() or "No response received."
         await message.reply(answer[:1900], mention_author=False, allowed_mentions=discord.AllowedMentions.none())
     except Exception as exc:
-        logger.warning("AI request failed: %s", type(exc).__name__)
+        code = getattr(exc, "code", None)
+        status = getattr(exc, "status_code", None)
+        logger.warning("AI request failed: %s | status=%s | code=%s", type(exc).__name__, status, code)
+        if code in {"insufficient_quota", "credit_balance_exhausted"}:
+            notice = "Toe AI: API quota exhausted / Đã hết hạn mức API."
+        elif status == 429:
+            notice = "Toe AI: API rate limit reached / API đang giới hạn yêu cầu."
+        elif status == 401:
+            notice = "Toe AI: API authentication failed. Contact an admin."
+        elif status == 404:
+            notice = "Toe AI: Model unavailable. Contact an admin."
+        else:
+            notice = "Toe AI is temporarily unavailable."
         try:
-            await message.reply("Toe AI is temporarily unavailable.", mention_author=False)
+            await message.reply(notice, mention_author=False)
         except discord.HTTPException:
             pass
     finally:
