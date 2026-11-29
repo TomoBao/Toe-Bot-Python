@@ -106,7 +106,7 @@ async def on_message(message: discord.Message):
         log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
         if isinstance(log_channel, discord.TextChannel):
             try:
-                await log_channel.send(
+                await message.channel.send(
                     "🧪 **VÍ DỤ HONEYPOT LOG (TEST)**\n"
                     f"Admin: {discord.utils.escape_markdown(str(message.author))} (`{message.author.id}`)\n"
                     f"Kênh: {message.channel.mention}\n"
@@ -152,7 +152,7 @@ async def on_message(message: discord.Message):
     log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
     if isinstance(log_channel, discord.TextChannel):
         try:
-            await log_channel.send(
+            await message.channel.send(
                 f"🛡️ **Honeypot auto-kick**\nMember: {discord.utils.escape_markdown(username)} (`{user.id}`)\n"
                 f"Channel: #{discord.utils.escape_markdown(message.channel.name)}\nAction: Kicked\nDM: {dm_status}",
                 allowed_mentions=discord.AllowedMentions.none(),
