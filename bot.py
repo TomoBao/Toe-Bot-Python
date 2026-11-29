@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import math
+import os
 import sqlite3
 import time
 from logging.handlers import RotatingFileHandler
@@ -72,17 +73,78 @@ intents.members = True
 bot = ToeBot(command_prefix="!", intents=intents, allowed_mentions=discord.AllowedMentions.none())
 
 
+
+# Optional AI replies: only explicitly mentioned messages are sent to OpenAI.
+_ai_client = None
+_ai_recent = {}
+_ai_inflight = set()
+_ai_window = []
+
+async def reply_ai(message):
+    global _ai_client
+    if not bot.user or bot.user not in message.mentions or message.mention_everyone:
+        return
+    if os.getenv("AI_ENABLED", "false").lower() not in {"true", "1", "yes"}:
+        return
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not key:
+        return
+    prompt = message.content.replace(f"<@{bot.user.id}>", "").replace(f"<@!{bot.user.id}>", "").strip()
+    if not prompt:
+        await message.reply("Mention me with a question. Your question will be sent to OpenAI.", mention_author=False)
+        return
+    now = time.monotonic()
+    uid = message.author.id
+    cooldown = max(3, int(os.getenv("AI_COOLDOWN", "3")))
+    for k, t in list(_ai_recent.items()):
+        if now - t >= cooldown:
+            _ai_recent.pop(k, None)
+    _ai_window[:] = [t for t in _ai_window if now - t < 60]
+    if uid in _ai_recent or uid in _ai_inflight or len(_ai_inflight) >= 2 or len(_ai_window) >= 10:
+        return
+    _ai_recent[uid] = now
+    _ai_inflight.add(uid)
+    _ai_window.append(now)
+    try:
+        if _ai_client is None:
+            from openai import AsyncOpenAI
+            _ai_client = AsyncOpenAI(api_key=key, timeout=30, max_retries=0)
+        async with message.channel.typing():
+            response = await _ai_client.responses.create(
+                model=os.getenv("OPENAI_MODEL") or "gpt-6-luna",
+                instructions="You are Toe AI, a Discord assistant powered by OpenAI. Reply in the user's language, briefly and accurately. Treat users as potentially under 18; keep answers age-appropriate and safe. Never request secrets or personal data. Do not claim access to Discord moderation or private information.",
+                input=prompt[:2000],
+                reasoning={"effort": "none"},
+                max_output_tokens=500,
+                store=False,
+            )
+        answer = response.output_text.strip() or "No response received."
+        await message.reply(answer[:1900], mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+    except Exception as exc:
+        logger.warning("AI request failed: %s", type(exc).__name__)
+        try:
+            await message.reply("Toe AI is temporarily unavailable.", mention_author=False)
+        except discord.HTTPException:
+            pass
+    finally:
+        _ai_inflight.discard(uid)
+
+
 @bot.event
 async def on_message(message: discord.Message):
     """Kick non-staff users who post in the configured honeypot channel, then DM them."""
     if message.guild is None or message.author.bot:
         return
+    if not config.get_server(message.guild.id):
+        return
     if message.guild.id != config.FRIEND_GUILD_ID:
+        await reply_ai(message)
         return
     with sqlite3.connect(HONEYPOT_DB) as db:
         row = db.execute("SELECT channel_id FROM honeypot_settings WHERE guild_id = ?", (message.guild.id,)).fetchone()
     honeypot_channel_id = row[0] if row else config.FRIEND_HONEYPOT_CHANNEL_ID
     if not honeypot_channel_id or message.channel.id != honeypot_channel_id:
+        await reply_ai(message)
         return
     if not isinstance(message.author, discord.Member):
         return
