@@ -85,7 +85,7 @@ class Community(commands.Cog):
                        (interaction.guild_id, channel.id))
         embed = discord.Embed(
             title="🛡️ Honeypot đã được thiết lập",
-            description=f"Kênh: {channel.mention}\nKênh này dùng để phát hiện bot spam và raid. Admin gửi tin nhắn thử sẽ nhận DM mẫu và log mẫu, không bị xử phạt.",
+            description=f"Kênh: {channel.mention}\n\nKênh này dùng để phát hiện bot spam và raid.\n\n⛔ Không được nhắn ở channel này.",
             color=config.EMBED_COLOR,
         )
         try:
