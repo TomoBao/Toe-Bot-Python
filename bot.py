@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import math
+import sqlite3
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -22,6 +23,11 @@ console_handler = logging.StreamHandler()
 console_handler.setFormatter(formatter)
 logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler], force=True)
 logger = logging.getLogger("toe_bot")
+
+HONEYPOT_DB = Path(config.DATABASE_PATH)
+HONEYPOT_DB.parent.mkdir(parents=True, exist_ok=True)
+with sqlite3.connect(HONEYPOT_DB) as _db:
+    _db.execute("CREATE TABLE IF NOT EXISTS honeypot_settings (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL)")
 
 
 class ToeBot(commands.Bot):
@@ -73,18 +79,44 @@ async def on_message(message: discord.Message):
         return
     if message.guild.id != config.FRIEND_GUILD_ID:
         return
-    if not config.FRIEND_HONEYPOT_CHANNEL_ID or message.channel.id != config.FRIEND_HONEYPOT_CHANNEL_ID:
+    with sqlite3.connect(HONEYPOT_DB) as db:
+        row = db.execute("SELECT channel_id FROM honeypot_settings WHERE guild_id = ?", (message.guild.id,)).fetchone()
+    honeypot_channel_id = row[0] if row else config.FRIEND_HONEYPOT_CHANNEL_ID
+    if not honeypot_channel_id or message.channel.id != honeypot_channel_id:
         return
     if not isinstance(message.author, discord.Member):
         return
 
-    # Exempt the owner, server administrators, Admin (ban tot), and Moderator (quan).
-    exempt_role_ids = {config.FRIEND_ADMIN_ROLE_ID, config.FRIEND_MODERATOR_ROLE_ID}
-    if (
+    is_admin = (
         (config.OWNER_ID and message.author.id == config.OWNER_ID)
         or message.author.guild_permissions.administrator
-        or any(role.id in exempt_role_ids for role in message.author.roles if role.id)
-    ):
+        or any(role.id == config.FRIEND_ADMIN_ROLE_ID for role in message.author.roles)
+    )
+    is_moderator = any(role.id == config.FRIEND_MODERATOR_ROLE_ID for role in message.author.roles)
+    if is_admin:
+        try:
+            await message.author.send(
+                "🛡️ **Ví dụ DM Honeypot của Toe Bot**\n\n"
+                "Đây là kênh chống bot spam và raid. Nếu bạn là con người thật, xin hãy bỏ qua.\n"
+                "Đây chỉ là tin nhắn xem trước do Admin gửi thử; bạn sẽ không bị kick hoặc ban."
+            )
+        except discord.HTTPException:
+            logger.info("Could not send honeypot preview DM to admin %s", message.author.id)
+        log_channel_id = config.FRIEND_APPLICATION_LOG_CHANNEL_ID
+        log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
+        if isinstance(log_channel, discord.TextChannel):
+            try:
+                await log_channel.send(
+                    "🧪 **VÍ DỤ HONEYPOT LOG (TEST)**\n"
+                    f"Admin: {discord.utils.escape_markdown(str(message.author))} (`{message.author.id}`)\n"
+                    f"Kênh: {message.channel.mention}\n"
+                    "Hành động: **Không xử phạt — Admin test**",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.HTTPException:
+                logger.exception("Could not send honeypot test log")
+        return
+    if is_moderator:
         return
 
     user = message.author
