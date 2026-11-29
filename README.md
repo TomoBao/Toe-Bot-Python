@@ -64,7 +64,6 @@ Inform applicants how their data is used and retained.
 ## Official Links
 
 - GitHub: https://github.com/TomoBao
-- Website: https://tomobao.github.io/Toe-Bot/
 
 ---
 
