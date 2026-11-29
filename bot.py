@@ -103,9 +103,10 @@ async def on_message(message: discord.Message):
     # DM after the kick. The recipient may have DMs disabled.
     try:
         await user.send(
-            f"⚠️ **You were removed from {message.guild.name}.**\n\n"
-            f"Toe Bot detected your message in **#{message.channel.name}**, a restricted honeypot/security channel.\n\n"
-            "If you believe this was a mistake, contact the server moderators. You may rejoin only if staff invite you."
+            f"⚠️ **Thông báo từ {message.guild.name}**\n\n"
+            "Đây là kênh chống bot spam và raid. Nếu bạn là con người thật, xin hãy bỏ qua cảnh báo này.\n\n"
+            "Toe Bot đã tự động kick bạn vì phát hiện tin nhắn trong kênh honeypot. "
+            "Nếu bạn bị kick nhầm, vui lòng liên hệ Moderator của server để được hỗ trợ."
         )
         dm_status = "DM sent"
     except discord.Forbidden:
