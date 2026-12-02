@@ -189,6 +189,35 @@ async def sync(interaction: discord.Interaction):
     await interaction.followup.send(await bot.sync_commands(), ephemeral=True)
 
 
+@bot.tree.command(name="send", description="Send a message as Toe Bot to a selected channel.")
+@app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
+@app_commands.describe(channel="Channel to send the message to", message="Message text to send")
+async def send_message(interaction: discord.Interaction, channel: discord.TextChannel, message: str):
+    if not interaction.guild or not config.get_server(interaction.guild_id):
+        return await interaction.response.send_message("This server is not configured.", ephemeral=True)
+    if not isinstance(interaction.user, discord.Member) or not (
+        interaction.user.id == config.OWNER_ID or interaction.user.guild_permissions.administrator
+    ):
+        return await interaction.response.send_message("Only the bot owner or server administrators can use this command.", ephemeral=True)
+    if channel.guild.id != interaction.guild_id:
+        return await interaction.response.send_message("Select a channel in this server.", ephemeral=True)
+    permissions = channel.permissions_for(interaction.user)
+    if not permissions.view_channel or not permissions.send_messages:
+        return await interaction.response.send_message("You cannot send messages in that channel.", ephemeral=True)
+    if not message.strip() or len(message) > 2000:
+        return await interaction.response.send_message("Enter a message between 1 and 2000 characters.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    try:
+        sent = await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+    except discord.Forbidden:
+        return await interaction.followup.send("Toe Bot cannot send messages in that channel.", ephemeral=True)
+    except discord.HTTPException:
+        return await interaction.followup.send("Discord could not send the message. Please try again later.", ephemeral=True)
+    logger.info("Send command: user=%s guild=%s channel=%s message=%s", interaction.user.id, interaction.guild_id, channel.id, sent.id)
+    await interaction.followup.send(f"Message sent to {channel.mention}. [View message]({sent.jump_url})", ephemeral=True)
+
+
 @bot.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
     original = getattr(error, "original", error)
